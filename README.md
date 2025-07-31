@@ -1,16 +1,38 @@
-CSE 571 - Artificial Intelligence
+# Bi-Directional Search in the Pacman Domain
 
-Team Project: Topic 1 - Bidirectional search
+This project implements and analyzes various search algorithms, including a Meet in the Middle (Bidirectional Search, BDS) algorithm, within the Pacman domain for pathfinding problems.
 
-Team members:
-Juan Ortiz, Edward Meza, Juan Luna, Arun Shankar
+## Team Members
 
-The Meet in the Middle (MM) algorithm was implemented and integrated into the Pacman domain for path finding problems.
+- Juan Ortiz
+- Edward Meza
+- Juan Luna
+- Arun Shankar
 
-NOTE : Must be run using Python 2.7
-A path finding problem can be tested with the following command:
+## Requirements
 
-python pacman.py -l <maze> -p SearchAgent -a fn=<algorithm>
+- **Python 2.7** (required for compatibility with the provided codebase)
+
+## Project Structure
+
+All main code is located in the [`search`](search) directory:
+
+- [`pacman.py`](search/pacman.py): Main entry point for running Pacman games.
+- [`search.py`](search/search.py): Implements generic search algorithms (BFS, DFS, UCS, A*, BDS).
+- [`searchAgents.py`](search/searchAgents.py): Defines various Pacman agents and search problems.
+- [`game.py`](search/game.py): Core game logic and data structures.
+- [`graphicsDisplay.py`](search/graphicsDisplay.py), [`graphicsUtils.py`](search/graphicsUtils.py): Visualization utilities.
+- [`layouts.txt`](search/layouts.txt): Maze layouts for testing.
+- [`autograder.py`](search/autograder.py), [`searchTestClasses.py`](search/searchTestClasses.py): Autograding and test infrastructure.
+- Additional files for agents, grading, and utilities.
+
+## Running the Project
+
+To run a pathfinding problem, use:
+
+```sh
+python [pacman.py](http://_vscodecontentref_/0) -l <maze> -p SearchAgent -a fn=<algorithm>
+```
 
 Where maze can be: smallMaze, mediumMaze, bigMaze
 
