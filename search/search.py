@@ -258,14 +258,13 @@ def bidirectionalSearch(problem, heuristic=nullHeuristic):
             return ret_list[0]
 
         elif(len(ret_list) > 1):
-            ming = float("inf")
-            ret_node = 0
-            for node in ret_list:
-                if (node[3] < ming):
-                    ming = node
-                    ret_node = node
-
-            return ret_node
+            # KNOWN ISSUE (kept on purpose, see README): the original Python 2 code
+            # assigned `ming = node` (a tuple) instead of `ming = node[3]`. In
+            # Python 2 the comparison `node[3] < ming` was then always True, so the
+            # LAST tied node was returned. Python 3 raises a TypeError for that
+            # comparison, so the same behaviour is written out explicitly here to
+            # keep the results identical to the Python 2 version.
+            return ret_list[-1]
 
     # This function will return True if the state specified is present in the list passed
     def inList(open_list, state):

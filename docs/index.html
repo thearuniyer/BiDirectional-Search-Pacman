@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>Pacman Bidirectional Search</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Interactive demo of bidirectional (meet in the middle) search against BFS, DFS and A* on the Pacman mazes.">
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Instrument+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: a title block, then a two-panel race (or one panel) with a control strip, then the benchmark table, then a short explainer. */
+:root{
+  --bg:#f2f5f9; --surface:#ffffff; --fg:#0f1b2d; --muted:#53627a; --line:#d5dde9;
+  --wall:#2447c9; --wall-fill:#e1e8fa; --fwd:#0b8a9c; --bwd:#c0275f; --path:#d38a00; --good:#14804a; --bad:#b83222;
+  --canvas:#f8fafd; --accent:#2447c9; --accent-fg:#ffffff;
+  --display:'Bricolage Grotesque','Trebuchet MS',system-ui,sans-serif; --body:'Instrument Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#07081c; --surface:#0f1130; --fg:#eceeff; --muted:#9a9ec9; --line:#23265a;
+  --wall:#4d55ff; --wall-fill:#12154a; --fwd:#2fd3f5; --bwd:#ff5ea8; --path:#ffd21f; --good:#4fd88a; --bad:#ff7a66;
+  --canvas:#090a26; --accent:#ffd21f; --accent-fg:#14163a; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#07081c; --surface:#0f1130; --fg:#eceeff; --muted:#9a9ec9; --line:#23265a;
+  --wall:#4d55ff; --wall-fill:#12154a; --fwd:#2fd3f5; --bwd:#ff5ea8; --path:#ffd21f; --good:#4fd88a; --bad:#ff7a66;
+  --canvas:#090a26; --accent:#ffd21f; --accent-fg:#14163a; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:15px/1.55 var(--body);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0}
+.wrap{max-width:1080px;margin:0 auto}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;line-height:1.1;margin:0}
+h1{font-size:clamp(2rem,6vw,3.4rem);font-weight:800;letter-spacing:-.02em}
+h2{font-size:1.6rem;font-weight:800;letter-spacing:-.01em}
+h3{font-size:1.05rem;font-weight:600}
+p{margin:0;max-width:65ch}
+a{color:var(--accent)} 
+.hero{padding-block:40px 24px;display:grid;gap:14px}
+.hero p{color:var(--muted);font-size:1.05rem}
+.links{display:flex;flex-wrap:wrap;gap:8px 18px;font-weight:500}
+section{padding-block:28px;display:grid;gap:16px}
+.bar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:end;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.f{display:grid;gap:4px;min-width:0}
+.f label,.f .lab{font-size:.8rem;color:var(--muted);font-weight:500}
+select,button,input[type=range]{font:inherit;color:var(--fg)}
+select{background:var(--canvas);border:1px solid var(--line);border-radius:8px;padding:7px 9px;max-width:100%}
+button{background:var(--canvas);border:1px solid var(--line);border-radius:8px;padding:7px 13px;cursor:pointer;font-weight:500}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent);font-weight:600;min-width:84px}
+button[aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.chk{display:flex;gap:7px;align-items:center;padding-bottom:7px}
+.tools{display:flex;gap:6px}
+.panels{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:14px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px;display:grid;gap:10px;min-width:0}
+.panel header{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.cv{background:var(--canvas);border-radius:10px;overflow:hidden;display:flex;justify-content:center}
+canvas{display:block;max-width:100%;touch-action:none}
+.stats{display:flex;gap:6px 22px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.stats div{display:grid}
+.stats span{font-size:.78rem;color:var(--muted)}
+.stats b{font-family:var(--display);font-size:1.35rem;font-weight:600}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:.85rem;color:var(--muted)}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.tw{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:14px}
+table{border-collapse:collapse;width:100%;min-width:760px;font-variant-numeric:tabular-nums}
+th,td{padding:9px 12px;text-align:left;border-bottom:1px solid var(--line);font-size:.9rem;white-space:nowrap}
+th{font-weight:600;color:var(--muted);font-size:.8rem}
+tr:last-child td{border-bottom:0}
+td.n{position:relative}
+td.n .b{position:absolute;left:0;top:6px;bottom:6px;background:var(--wall);opacity:.16;border-radius:0 4px 4px 0}
+td.n.win{font-weight:700;color:var(--good)}
+td.n .c{color:var(--muted);font-weight:400;margin-left:6px}
+td.n .c.sub{color:var(--bad)}
+.algos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px}
+.algo{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;display:grid;gap:8px;align-content:start;min-width:0}
+.algo p{font-size:.93rem}
+.tags{display:flex;flex-wrap:wrap;gap:6px}
+.tag{font-size:.78rem;font-weight:600;padding:2px 9px;border-radius:99px;border:1px solid var(--line);color:var(--muted)}
+.tag.y{color:var(--good);border-color:var(--good)}
+.tag.n{color:var(--bad);border-color:var(--bad)}
+.use{color:var(--muted);font-size:.88rem}
+.note{color:var(--muted);font-size:.9rem}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:20px}
+.cols div{display:grid;gap:6px;align-content:start}
+footer{padding-block:28px 40px;color:var(--muted);font-size:.88rem;border-top:1px solid var(--line);margin-top:16px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<style>
+/* page reset */
+*{margin:0}
+:root{color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark}}
+body{font-size:15px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+<div class="hero">
+  <h1>Search from both ends of the maze</h1>
+  <p>Bi-directional search in the Pacman domain. Watch breadth-first, depth-first, A* and Holte et al.'s Meet in the Middle algorithm explore the same maze, then compare how many nodes each one expands.</p>
+  <div class="links"><a href="https://github.com/thearuniyer/BiDirectional-Search-Pacman">Source on GitHub</a><span class="note">Project by Juan Ortiz, Edward Meza, Juan Luna and Arun Shankar</span></div>
+</div>
+
+<section id="demo">
+  <h2>Run a search</h2>
+  <div class="bar">
+    <div class="f"><label for="lay">Maze</label><select id="lay"></select></div>
+    <div class="f"><label for="algA">Algorithm</label><select id="algA"></select></div>
+    <div class="chk"><input type="checkbox" id="cmp" checked><label for="cmp">Race a second algorithm</label></div>
+    <div class="f" id="algBwrap"><label for="algB">Second algorithm</label><select id="algB"></select></div>
+    <div class="f"><label for="spd">Speed</label><input type="range" id="spd" min="0" max="100" value="55"></div>
+    <div class="f"><span class="lab">Playback</span><div class="tools"><button class="primary" id="play">Play</button><button id="step">Step</button><button id="reset">Reset</button></div></div>
+    <div class="f" id="tools" hidden><span class="lab">Draw</span><div class="tools"><button data-t="wall" aria-pressed="true">Walls</button><button data-t="start" aria-pressed="false">Pac-Man</button><button data-t="goal" aria-pressed="false">Food</button></div></div>
+  </div>
+  <div class="panels" id="panels"></div>
+  <div class="legend">
+    <span><i style="background:var(--fwd)"></i>Searched from Pac-Man</span>
+    <span><i style="background:var(--bwd)"></i>Searched from the food</span>
+    <span><i style="background:var(--path)"></i>Final path</span>
+    <span><i style="background:var(--wall)"></i>Wall</span>
+  </div>
+  <p class="note">Single-direction algorithms only use the cyan color. Lighter cells are queued to be searched, solid cells have been searched. "Nodes searched" counts expansions, the same measure the project report uses.</p>
+</section>
+
+<section id="algos">
+  <h2>The algorithms</h2>
+  <p>All six look for the same thing: the shortest route from Pac-Man to the food. They differ in which cell they look at next.</p>
+  <div class="algos"><article class="algo"><h3>Breadth-first search (BFS)</h3><div class="tags"><span class="tag y">Shortest path</span><span class="tag ">Uninformed</span></div><p>Searches in rings. It checks every cell one step away, then every cell two steps away, and so on, using a queue. The first time it reaches the food, it has used the fewest steps possible.</p><p class="use">Reliable, but it spreads in every direction, so it searches a lot of cells that lead nowhere useful.</p></article><article class="algo"><h3>Depth-first search (DFS)</h3><div class="tags"><span class="tag n">Often not shortest</span><span class="tag ">Uninformed</span></div><p>Picks one corridor and follows it as far as it goes, using a stack. It only backs up when it hits a dead end.</p><p class="use">Can finish after very few cells, but the path it returns is often far longer than necessary. On the open maze it returns 298 steps where 54 is enough.</p></article><article class="algo"><h3>A* search, no heuristic</h3><div class="tags"><span class="tag y">Shortest path</span><span class="tag ">Uninformed</span></div><p>Always continues from the cell with the lowest cost so far. With no hint about where the food is, this behaves like BFS when every step costs 1.</p><p class="use">Shown as the baseline for A* with a hint, so you can see what the hint adds.</p></article><article class="algo"><h3>A* search with Manhattan distance</h3><div class="tags"><span class="tag y">Shortest path</span><span class="tag ">Informed</span></div><p>Adds a guess to each cell: the grid distance to the food, counting only horizontal and vertical steps. It continues from the cell with the lowest steps taken plus that guess.</p><p class="use">Heads toward the food, so it shines in open mazes. Walls that force a detour make the guess less useful.</p></article><article class="algo"><h3>Bidirectional search (MM0)</h3><div class="tags"><span class="tag y">Shortest path</span><span class="tag ">Uninformed</span></div><p>Runs two searches at once, one from Pac-Man and one from the food. When a cell has been reached from both sides, the two halves join into a path. This is the Meet in the Middle algorithm of Holte et al., without a hint.</p><p class="use">Each side only needs to cover about half the distance, which usually means fewer cells searched than BFS.</p></article><article class="algo"><h3>Bidirectional search with Manhattan distance (MM)</h3><div class="tags"><span class="tag y">Shortest path</span><span class="tag ">Informed</span></div><p>The same two searches, each steered by the Manhattan distance to the other end. The forward search aims at the food and the backward search aims at Pac-Man.</p><p class="use">Combines both ideas. It does best in mazes where the straight line between the two ends is mostly clear.</p></article></div>
+</section>
+
+<section id="bench">
+  <h2>Benchmark on every maze</h2>
+  <p>Each cell shows nodes expanded and, in grey, the path cost. The lowest count among the algorithms that found a shortest path is green. DFS rarely finds one, and a cost in red means the path is longer than the best possible.</p>
+  <div class="tw"><table id="tbl"></table></div>
+  <p class="note" id="sum"></p>
+</section>
+
+<section id="how">
+  <h2>How Meet in the Middle works</h2>
+  <div class="cols">
+    <div><h3>Two searches, one meeting point</h3><p>One search grows from Pac-Man toward the food. A second grows from the food back toward Pac-Man. When a cell is reached by both, there is a complete path.</p></div>
+    <div><h3>Neither side goes past halfway</h3><p>Each node gets the priority max(f, 2g). Nodes that are more than half the path length from their own start never get expanded, so the two searches stop near the middle.</p></div>
+    <div><h3>Knowing when to stop</h3><p>The first meeting is not always the shortest path. The search keeps the best path found so far and stops once no open node can improve on it, which is what makes the result optimal.</p></div>
+  </div>
+  <p class="note">Algorithm from Holte, Felner, Sharon, Sturtevant and Chen, "MM: A bidirectional search algorithm that is guaranteed to meet in the middle" (2016). The maze layouts come from the Berkeley CS188 Pacman project.</p>
+</section>
+<footer>This page re-implements the algorithms in JavaScript so they can run in your browser. Node counts for BFS and DFS match the Python project exactly. The bidirectional search here is a clean implementation, so its counts differ by a few nodes from the Python version, which has known problems on some mazes (see the README).</footer>
+</div>
+
+<script>
+/* Search engine: BFS, DFS, A*, and Holte et al.'s Meet in the Middle (MM). Cells are indexed x + y*w, y=0 at the bottom (Berkeley Pacman convention). */
+const DX = [0, 0, 1, -1], DY = [1, -1, 0, 0]; /* North, South, East, West: same order as the repo */
+const INF = Infinity;
+
+function parseLayout(text) {
+  const lines = text.split('\n').filter(l => l.trim().length);
+  const h = lines.length, w = Math.max(...lines.map(l => l.length));
+  const wall = new Uint8Array(w * h);
+  let start = -1, goal = -1;
+  for (let y = 0; y < h; y++) {
+    const row = lines[h - 1 - y];
+    for (let x = 0; x < w; x++) {
+      const c = row[x] || '%', i = x + y * w;
+      if (c === '%') wall[i] = 1; else if (c === 'P') start = i; else if (c === '.') goal = i;
+    }
+  }
+  return { w, h, wall, start, goal };
+}
+
+class Heap {
+  constructor() { this.a = []; this.n = 0; }
+  get size() { return this.a.length; }
+  less(i, j) { const p = this.a[i], q = this.a[j]; return p.k < q.k || (p.k === q.k && p.s < q.s); }
+  push(k, v) {
+    const a = this.a; a.push({ k, s: this.n++, v });
+    let i = a.length - 1;
+    while (i > 0) { const p = (i - 1) >> 1; if (!this.less(i, p)) break; [a[i], a[p]] = [a[p], a[i]]; i = p; }
+  }
+  peek() { return this.a[0]; }
+  pop() {
+    const a = this.a, top = a[0], last = a.pop();
+    if (a.length) {
+      a[0] = last; let i = 0;
+      for (;;) {
+        const l = 2 * i + 1, r = l + 1; let m = i;
+        if (l < a.length && this.less(l, m)) m = l;
+        if (r < a.length && this.less(r, m)) m = r;
+        if (m === i) break; [a[i], a[m]] = [a[m], a[i]]; i = m;
+      }
+    }
+    return top;
+  }
+}
+
+function neighbors(P, c) {
+  const x = c % P.w, y = (c / P.w) | 0, out = [];
+  for (let d = 0; d < 4; d++) {
+    const nx = x + DX[d], ny = y + DY[d];
+    if (nx < 0 || ny < 0 || nx >= P.w || ny >= P.h) continue;
+    const n = nx + ny * P.w;
+    if (!P.wall[n]) out.push(n);
+  }
+  return out;
+}
+const manhattan = (P, a, b) => Math.abs(a % P.w - b % P.w) + Math.abs(((a / P.w) | 0) - ((b / P.w) | 0));
+
+function chain(e) { const p = []; for (; e; e = e.p) p.push(e.c); return p.reverse(); }
+
+/* bfs / dfs / astar share one loop: entries are linked nodes, goal test on pop, visited on pop (same as the repo) */
+function graphSearch(P, kind, useH) {
+  const trace = [], seen = new Uint8Array(P.w * P.h), closed = new Uint8Array(P.w * P.h);
+  const best = new Float64Array(P.w * P.h).fill(INF);
+  const h = c => useH ? manhattan(P, c, P.goal) : 0;
+  const root = { c: P.start, p: null, g: 0 };
+  let q = [], head = 0, heap = null;
+  if (kind === 'astar') { heap = new Heap(); heap.push(h(P.start), root); best[P.start] = 0; } else q.push(root);
+  seen[P.start] = 1;
+  let expanded = 0;
+  for (;;) {
+    let e;
+    if (heap) { if (!heap.size) break; e = heap.pop().v; if (e.g > best[e.c]) continue; }
+    else { if (kind === 'bfs' ? head >= q.length : !q.length) break; e = kind === 'bfs' ? q[head++] : q.pop(); }
+    if (closed[e.c]) continue;
+    closed[e.c] = 1;
+    if (e.c === P.goal) { const path = chain(e); return { trace, path, cost: path.length - 1, expanded, found: true }; }
+    expanded++;
+    const fresh = [];
+    for (const n of neighbors(P, e.c)) {
+      if (kind === 'astar') {
+        const g = e.g + 1; if (g >= best[n]) continue; best[n] = g;
+        heap.push(g + h(n), { c: n, p: e, g });
+      } else if (!closed[n]) q.push({ c: n, p: e, g: e.g + 1 }); else continue;
+      if (!seen[n]) { seen[n] = 1; fresh.push(n); }
+    }
+    trace.push({ d: 0, c: e.c, n: fresh, m: -1 });
+  }
+  return { trace, path: [], cost: INF, expanded, found: false };
+}
+
+/* Meet in the Middle (Holte, Felner, Sharon, Sturtevant, Chen 2016). Unit edge costs, so epsilon = 1.
+   Priority pr = max(f, 2g). Open lists are lazy-deletion heaps. */
+function meetInTheMiddle(P, useH) {
+  const N = P.w * P.h, { start, goal } = P;
+  if (start === goal) return { trace: [], path: [start], cost: 0, expanded: 0, found: true };
+  const mk = target => ({
+    g: new Float64Array(N).fill(INF), par: new Int32Array(N).fill(-1), st: new Uint8Array(N),
+    hp: new Heap(), hg: new Heap(), hf: new Heap(), h: c => useH ? manhattan(P, c, target) : 0,
+  });
+  const D = [mk(goal), mk(start)];
+  const add = (d, c, g, par) => {
+    const o = D[d], f = g + o.h(c), pr = Math.max(f, 2 * g), en = { c, g, pr, f };
+    o.g[c] = g; o.par[c] = par; o.st[c] = 1;
+    o.hp.push(pr * 100000 + g, en); o.hg.push(g, en); o.hf.push(f, en);
+  };
+  const clean = (d, hp) => { const o = D[d]; while (hp.size) { const t = hp.peek().v; if (o.st[t.c] === 1 && o.g[t.c] === t.g) break; hp.pop(); } return hp.size ? hp.peek().v : null; };
+  add(0, start, 0, -1); add(1, goal, 0, -1);
+  const trace = []; let U = INF, meet = -1, expanded = 0;
+  for (;;) {
+    const tF = clean(0, D[0].hp), tB = clean(1, D[1].hp);
+    if (!tF || !tB) break;
+    const C = Math.min(tF.pr, tB.pr);
+    const fF = clean(0, D[0].hf).f, fB = clean(1, D[1].hf).f, gF = clean(0, D[0].hg).g, gB = clean(1, D[1].hg).g;
+    if (U <= Math.max(C, fF, fB, gF + gB + 1)) break;
+    const d = C === tF.pr ? 0 : 1, me = D[d], other = D[1 - d];
+    const n = me.hp.pop().v.c; me.st[n] = 2; expanded++;
+    const fresh = []; let m = -1;
+    for (const c of neighbors(P, n)) {
+      const g = me.g[n] + 1;
+      if (me.st[c] !== 0 && me.g[c] <= g) continue;
+      if (me.st[c] === 0) fresh.push(c);
+      add(d, c, g, n);
+      if (other.st[c] === 1 && g + other.g[c] < U) { U = g + other.g[c]; meet = c; m = c; }
+    }
+    trace.push({ d, c: n, n: fresh, m });
+  }
+  if (meet < 0) return { trace, path: [], cost: INF, expanded, found: false };
+  const half = (o, c) => { const p = []; for (; c !== -1; c = o.par[c]) p.push(c); return p; };
+  const path = half(D[0], meet).reverse().concat(half(D[1], meet).slice(1));
+  return { trace, path, cost: path.length - 1, expanded, found: true };
+}
+
+const ALGOS = {
+  bfs:   { label: 'BFS',                 run: P => graphSearch(P, 'bfs', false) },
+  dfs:   { label: 'DFS',                 run: P => graphSearch(P, 'dfs', false) },
+  astar0:{ label: 'A* (h = 0)',          run: P => graphSearch(P, 'astar', false) },
+  astarH:{ label: 'A* + Manhattan',      run: P => graphSearch(P, 'astar', true) },
+  mm0:   { label: 'Bidirectional (MM0)', run: P => meetInTheMiddle(P, false) },
+  mm:    { label: 'Bidirectional + Manhattan (MM)', run: P => meetInTheMiddle(P, true) },
+};
+
+const LAYOUTS = {"tinyMaze": "%%%%%%%\n%    P%\n% %%% %\n%  %  %\n%%   %%\n%. %%%%\n%%%%%%%\n", "smallMaze": "%%%%%%%%%%%%%%%%%%%%%%\n% %%        % %      %\n%    %%%%%% % %%%%%% %\n%%%%%%     P  %      %\n%    % %%%%%% %% %%%%%\n% %%%% %         %   %\n%        %%% %%%   % %\n%%%%%%%%%%    %%%%%% %\n%.         %%        %\n%%%%%%%%%%%%%%%%%%%%%%", "testMaze": "%%%%%%%%%%\n%.      P%\n%%%%%%%%%%\n", "contoursMaze": "%%%%%%%%%%%%%%%%%%%%%\n%                   %\n%                   %\n%                   %\n%                   %\n%         P         %\n%                   %\n%                   %\n%                   %\n%.                  %\n%%%%%%%%%%%%%%%%%%%%%", "mediumMaze": "%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%\n%                                 P%\n% %%%%%%%%%%%%%%%%%%%%%%% %%%%%%%% %\n% %%   %   %      %%%%%%%   %%     %\n% %% % % % % %%%% %%%%%%%%% %% %%%%%\n% %% % % % %             %% %%     %\n% %% % % % % % %%%%  %%%    %%%%%% %\n% %  % % %   %    %% %%%%%%%%      % \n% %% % % %%%%%%%% %%        %% %%%%%\n% %% %   %%       %%%%%%%%% %%     %\n%    %%%%%% %%%%%%%      %% %%%%%% %\n%%%%%%      %       %%%% %% %      %\n%      %%%%%% %%%%% %    %% %% %%%%%\n% %%%%%%      %       %%%%% %%     %\n%        %%%%%% %%%%%%%%%%% %%  %% %\n%%%%%%%%%%                  %%%%%% %\n%.         %%%%%%%%%%%%%%%%        %\n%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%", "mediumScaryMaze": "%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%\n%                                   P%\n% %%%%%%%%%%%%%%%%%%% %%%  %%%%%%%%  %\n% %%   %   %      %%% %%%    %%GG    %\n% %% % % % % %%%% %%%%%%%%%  %%  %%%%%\n% %% % % % % %    %%GG       %%      %\n% %% % % % % % %%%%%  %%%    %%%%%%  %\n% %% % % %   %    %%  %%%%%%%%%      % \n% %% % % %%%%%%%% %%         %%  %%%%%\n% %% %   %%       %%%%%%%%%  %%      %\n%    %%% %% %%%%%%%      %%  %%%%%%  %\n%%%%%%      %       %    %%  %%      %\n%      %%%%%% %%   %%    %%  %%  %%%%%\n% %%%%%%      %       %%%%%  %%      %\n%          %%%%       %%%%%  %%%%%%  %\n%%%%%%%%   %                 %%%%%%  %\n%.         %%%%%%%%%%%%%%%%          %\n%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%", "openMaze": "%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%\n%                                  P%\n%            %                      %\n%            %                      %\n%            %                      %\n%            %                      %\n%            %                      %\n%            %      %               %\n%            %      %               %\n%            %      %               %\n%            %      %               %\n%            %      %               %\n%            %      %               %\n%            %      %               %\n%%%%%%%%%%%%%%      %%%%%%%%%%%%%%%%%\n%            %                      %\n%            %                      %\n%            %                      %\n%                                   %\n%                                   %\n%                                   %\n%.                                  %\n%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%", "bigMaze": "%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%\n%       % % %           %   %     % %\n% %%%%%%% % %%% % %%% %%% %%%%%%% % %\n%       %       % %     %     % %   %\n%%%%% %%%%% %%% % % % %%% %%%%% % %%%\n%   % % % %   % % % %   % %   % %   %\n% %%% % % % %%% %%%%% %%% % %%% %%% %\n%       %     %   %   %     % % %   %\n%%% %%%%%%%%% %%%%%%% %%% %%% % % % %\n%             %       % %   %     % %\n% % %%%%% % %%% % % %%% % %%% %%% % %\n% % %     % % % % %     %   % % % % %\n% % % %%%%%%% % %%%%%%%%% %%% % %%% %\n% % % %     %   %     %     %   %   %\n%%% %%% % %%%%% %%%%% %%% %%% %%%%% %\n%     % % %     % %     % %   % % % %\n% % % % % %%% %%% %%% %%% % % % % % %\n% % % % %                 % % %     %\n%%% %%%%%%% % % %%%%% %%% % %%% %%%%%\n%       % % % %     %   %     % %   %\n%%%%% % % %%%%%%%%% %%%%%%%%%%% % %%%\n%   % %           % %     %   % %   %\n% %%% %%%%% %%%%%%%%% %%%%% % % %%% %\n% %   %      %        %     %       %\n% % % %%%%% %%% % % % % %%%%%%%%%%%%%\n% % %   %     % % % %       %   % % %\n% % %%% %%% % % % %%%%%%%%% %%% % % %\n% %   % %   % % %   % %   % % %     %\n% %%% %%% %%%%% %%% % % %%%%% % %%%%%\n%       %   %     % %     %   % %   %\n%%% % %%%%% %%%%% %%% %%% % %%% % %%%\n% % % % % % % %     % %   % %   % % %\n% % %%% % % % % %%%%%%%%% % % % % % %\n%   %   %   %                 %     %\n% % % % %%% %%% %%%%%%% %%% %%% %%% %\n%.% % %       %   %       %   % %  P%\n%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%"};
+
+const $ = s => document.querySelector(s);
+const LABELS = { tinyMaze:'Tiny maze', smallMaze:'Small maze', testMaze:'Test maze', contoursMaze:'Contours maze', mediumMaze:'Medium maze', mediumScaryMaze:'Medium scary maze', openMaze:'Open maze', bigMaze:'Big maze', sandbox:'Sandbox (draw your own)' };
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+/* sandbox grid */
+function sandboxProblem() {
+  const w = 29, h = 15, wall = new Uint8Array(w * h);
+  for (let x = 0; x < w; x++) { wall[x] = 1; wall[x + (h - 1) * w] = 1; }
+  for (let y = 0; y < h; y++) { wall[y * w] = 1; wall[w - 1 + y * w] = 1; }
+  for (let y = 2; y < 11; y++) wall[10 + y * w] = 1;
+  for (let y = 4; y < 13; y++) wall[18 + y * w] = 1;
+  return { w, h, wall, start: 2 + 7 * w, goal: 26 + 7 * w };
+}
+let P = null, tool = 'wall';
+const panels = [];
+
+function loadProblem() {
+  const k = $('#lay').value;
+  P = k === 'sandbox' ? sandboxProblem() : parseLayout(LAYOUTS[k]);
+  $('#tools').hidden = k !== 'sandbox';
+  recompute();
+}
+
+function makePanel(i) {
+  const el = document.createElement('div'); el.className = 'panel';
+  el.innerHTML = `<header><h3></h3><span class="note"></span></header><div class="cv"><canvas></canvas></div>
+  <div class="stats"><div><span>Nodes searched</span><b data-k="n">0</b></div><div><span>Path cost</span><b data-k="c">-</b></div><div><span>Status</span><b data-k="s">Ready</b></div></div>`;
+  $('#panels').appendChild(el);
+  return { el, cv: el.querySelector('canvas'), i, res: null, step: 0, st: null, cur: -1, meet: -1, done: false };
+}
+
+function recompute() {
+  const key = i => (i ? $('#algB') : $('#algA')).value;
+  const n = $('#cmp').checked ? 2 : 1;
+  $('#algBwrap').hidden = n === 1;
+  while (panels.length < n) panels.push(makePanel(panels.length));
+  while (panels.length > n) panels.pop().el.remove();
+  panels.forEach((p, i) => {
+    p.alg = key(i); p.res = ALGOS[p.alg].run(P);
+    p.el.querySelector('h3').textContent = ALGOS[p.alg].label;
+    p.el.querySelector('header .note').textContent = ['mm0','mm'].includes(p.alg) ? 'Two frontiers' : 'One frontier';
+  });
+  resetPlayback(); 
+}
+
+function resetPlayback() {
+  stop();
+  panels.forEach(p => { p.step = 0; p.st = new Uint8Array(P.w * P.h); p.cur = -1; p.meet = -1; p.done = false; });
+  panels.forEach(sizeCanvas); draw(); updateStats();
+}
+
+function sizeCanvas(p) {
+  const avail = Math.max(240, p.el.clientWidth - 24);
+  const cell = Math.max(6, Math.min(26, Math.floor(avail / P.w)));
+  p.cell = cell; const dpr = window.devicePixelRatio || 1;
+  p.cv.width = P.w * cell * dpr; p.cv.height = P.h * cell * dpr;
+  p.cv.style.width = P.w * cell + 'px'; p.cv.style.height = P.h * cell + 'px';
+  p.dpr = dpr;
+}
+
+function advance(p, k) {
+  const t = p.res.trace;
+  for (let j = 0; j < k && p.step < t.length; j++) {
+    const e = t[p.step++], dir = e.d;
+    if (p.cur >= 0) p.st[p.cur] = (p.st[p.cur] % 2 === 1 ? p.st[p.cur] : p.st[p.cur]);
+    p.st[e.c] = dir ? 4 : 2;                         /* 2 searched forward, 4 searched backward */
+    for (const c of e.n) if (!p.st[c]) p.st[c] = dir ? 3 : 1; /* 1 queued forward, 3 queued backward */
+    p.cur = e.c; if (e.m >= 0) p.meet = e.m;
+  }
+  if (p.step >= t.length) p.done = true;
+}
+
+function draw() {
+  const C = { wall: css('--wall'), fill: css('--wall-fill'), fwd: css('--fwd'), bwd: css('--bwd'), path: css('--path'), cv: css('--canvas'), fg: css('--fg') };
+  for (const p of panels) {
+    const ctx = p.cv.getContext('2d'), s = p.cell * p.dpr, w = P.w, h = P.h;
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = C.cv; ctx.fillRect(0, 0, p.cv.width, p.cv.height);
+    const X = c => (c % w) * s, Y = c => (h - 1 - ((c / w) | 0)) * s;
+    for (let c = 0; c < w * h; c++) {
+      if (P.wall[c]) { ctx.fillStyle = C.fill; ctx.fillRect(X(c), Y(c), s, s); ctx.strokeStyle = C.wall; ctx.lineWidth = Math.max(1, s * .12); ctx.strokeRect(X(c) + s * .12, Y(c) + s * .12, s * .76, s * .76); continue; }
+      const v = p.st[c]; if (!v) continue;
+      ctx.globalAlpha = v % 2 ? .28 : .82; ctx.fillStyle = v <= 2 ? C.fwd : C.bwd;
+      ctx.fillRect(X(c) + 1, Y(c) + 1, s - 2, s - 2); ctx.globalAlpha = 1;
+    }
+    if (p.done && p.res.found) {
+      ctx.strokeStyle = C.path; ctx.lineWidth = Math.max(2, s * .38); ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.beginPath();
+      p.res.path.forEach((c, i) => { const x = X(c) + s / 2, y = Y(c) + s / 2; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.stroke();
+    } else if (p.cur >= 0 && !p.done) { ctx.strokeStyle = C.fg; ctx.lineWidth = Math.max(1.5, s * .1); ctx.strokeRect(X(p.cur) + 1, Y(p.cur) + 1, s - 2, s - 2); }
+    if (p.meet >= 0) { ctx.strokeStyle = C.fg; ctx.lineWidth = Math.max(2, s * .14); ctx.beginPath(); ctx.arc(X(p.meet) + s / 2, Y(p.meet) + s / 2, s * .42, 0, 7); ctx.stroke(); }
+    ctx.fillStyle = C.bwd; ctx.beginPath(); ctx.arc(X(P.goal) + s / 2, Y(P.goal) + s / 2, s * .22, 0, 7); ctx.fill();
+    const sx = X(P.start) + s / 2, sy = Y(P.start) + s / 2;
+    ctx.fillStyle = C.path; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.arc(sx, sy, s * .44, .25 * Math.PI, 1.75 * Math.PI); ctx.closePath(); ctx.fill();
+  }
+}
+
+function updateStats() {
+  for (const p of panels) {
+    const q = k => p.el.querySelector(`[data-k=${k}]`), t = p.res.trace.length;
+    q('n').textContent = p.done ? p.res.expanded : p.step;
+    q('c').textContent = p.done && p.res.found ? p.res.cost : '-';
+    q('s').textContent = !p.step ? 'Ready' : p.done ? (p.res.found ? 'Path found' : 'No path') : 'Searching';
+  }
+}
+
+let timer = null, acc = 0, last = 0;
+const rate = () => Math.round(2 + Math.pow($('#spd').value / 100, 2.2) * 400); /* nodes per second */
+function tick(ts) {
+  acc += (ts - last) / 1000 * rate(); last = ts;
+  const k = Math.floor(acc); acc -= k;
+  if (k) panels.forEach(p => advance(p, k));
+  draw(); updateStats();
+  if (panels.every(p => p.done)) { stop(); return; }
+  timer = requestAnimationFrame(tick);
+}
+function play() { if (panels.every(p => p.done)) resetPlayback(); acc = 0; last = performance.now(); $('#play').textContent = 'Pause'; timer = requestAnimationFrame(tick); }
+function stop() { if (timer) cancelAnimationFrame(timer); timer = null; $('#play').textContent = 'Play'; }
+
+/* sandbox editing */
+function cellAt(ev, p) {
+  const r = p.cv.getBoundingClientRect(), x = Math.floor((ev.clientX - r.left) / p.cell), y = P.h - 1 - Math.floor((ev.clientY - r.top) / p.cell);
+  return x < 0 || y < 0 || x >= P.w || y >= P.h ? -1 : x + y * P.w;
+}
+let painting = null;
+function paint(ev, p) {
+  if ($('#lay').value !== 'sandbox') return; const c = cellAt(ev, p); if (c < 0) return;
+  const edge = (c % P.w === 0) || (c % P.w === P.w - 1) || c < P.w || c >= P.w * (P.h - 1);
+  if (tool === 'wall') { if (c === P.start || c === P.goal || edge) return; if (painting === null) painting = P.wall[c] ? 0 : 1; P.wall[c] = painting; }
+  else if (!P.wall[c]) { if (tool === 'start' && c !== P.goal) P.start = c; if (tool === 'goal' && c !== P.start) P.goal = c; }
+  recompute();
+}
+
+/* benchmark */
+function buildBench() {
+  const keys = Object.keys(ALGOS), rows = Object.keys(LAYOUTS);
+  let h = '<thead><tr><th>Maze</th>' + keys.map(k => `<th>${ALGOS[k].label}</th>`).join('') + '</tr></thead><tbody>';
+  let wins = 0, ties = 0, total = 0;
+  for (const name of rows) {
+    const Q = parseLayout(LAYOUTS[name]), R = keys.map(k => ALGOS[k].run(Q)), opt = Math.min(...R.map(r => r.cost));
+    const best = Math.min(...R.filter(r => r.cost === opt).map(r => r.expanded)), mx = Math.max(...R.map(r => r.expanded));
+    const bfs = R[0].expanded, mm0 = R[4].expanded; total++; if (mm0 < bfs) wins++; else if (mm0 === bfs) ties++;
+    h += `<tr><td>${LABELS[name]}<span class="note"> ${Q.w}×${Q.h}</span></td>` + R.map(r => {
+      const win = r.cost === opt && r.expanded === best;
+      return `<td class="n${win ? ' win' : ''}"><span class="b" style="width:${Math.max(2, r.expanded / mx * 100)}%"></span>${r.expanded}<span class="c${r.cost > opt ? ' sub' : ''}">${r.cost}</span></td>`;
+    }).join('') + '</tr>';
+  }
+  $('#tbl').innerHTML = h + '</tbody>';
+  $('#sum').textContent = `Bidirectional search without a heuristic (MM0) expanded fewer nodes than BFS on ${wins} of ${total} mazes and tied on ${ties}. On bigMaze the gap is small because the maze is one long corridor. Manhattan-distance A* is often the strongest option on open mazes.`;
+}
+
+/* wiring */
+function init() {
+  const lay = $('#lay'); Object.keys(LABELS).forEach(k => lay.add(new Option(LABELS[k], k))); lay.value = 'mediumMaze';
+  for (const id of ['#algA', '#algB']) Object.keys(ALGOS).forEach(k => $(id).add(new Option(ALGOS[k].label, k)));
+  $('#algA').value = 'bfs'; $('#algB').value = 'mm0';
+  lay.onchange = loadProblem; ['#algA', '#algB', '#cmp'].forEach(s => $(s).onchange = recompute);
+  $('#play').onclick = () => timer ? stop() : play();
+  $('#step').onclick = () => { stop(); panels.forEach(p => advance(p, 1)); draw(); updateStats(); };
+  $('#reset').onclick = resetPlayback;
+  document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { tool = b.dataset.t; document.querySelectorAll('[data-t]').forEach(x => x.setAttribute('aria-pressed', x === b)); });
+  $('#panels').addEventListener('pointerdown', e => { const p = panels.find(q => q.cv === e.target); if (p) { painting = null; p.cv.setPointerCapture(e.pointerId); p.drag = true; paint(e, p); } });
+  $('#panels').addEventListener('pointermove', e => { const p = panels.find(q => q.cv === e.target); if (p && p.drag && tool === 'wall') paint(e, p); });
+  addEventListener('pointerup', () => panels.forEach(p => p.drag = false));
+  addEventListener('resize', () => { panels.forEach(sizeCanvas); draw(); });
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
+  new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  buildBench(); loadProblem();
+}
+init();
+
+</script>
+
+</body>
+</html>

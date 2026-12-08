@@ -15,10 +15,10 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
 
-from __future__ import print_function
+
 from codecs import open
 
-"""
+r"""
 CS 188 Local Submission Autograder
 Written by the CS 188 Staff
 
