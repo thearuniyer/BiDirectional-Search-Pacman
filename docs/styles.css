@@ -355,11 +355,12 @@ table {
 }
 
 th, td {
-  padding: 9px 12px;
+  padding: 10px 12px;
   text-align: left;
   border-bottom: 1px solid var(--line);
   font-size: 0.9rem;
   white-space: nowrap;
+  vertical-align: top;
 }
 
 th {
@@ -372,33 +373,59 @@ tr:last-child td {
   border-bottom: 0;
 }
 
+td.opt {
+  color: var(--muted);
+  font-weight: 500;
+}
+
 td.num {
-  position: relative;
+  min-width: 108px;
 }
 
-td.num .bar-fill {
-  position: absolute;
-  left: 0;
-  top: 6px;
-  bottom: 6px;
-  background: var(--wall);
-  opacity: 0.16;
-  border-radius: 0 4px 4px 0;
+td.num .cell-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
 }
 
-td.num.win {
+td.num .nodes {
+  font-weight: 500;
+}
+
+td.num.win .nodes {
   font-weight: 700;
   color: var(--good);
 }
 
-td.num .cost {
-  color: var(--muted);
-  font-weight: 400;
-  margin-left: 6px;
+td.num .cost.suboptimal {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--bad);
 }
 
-td.num .cost.suboptimal {
-  color: var(--bad);
+td.num .bar-track {
+  height: 4px;
+  background: var(--line);
+  border-radius: 99px;
+  overflow: hidden;
+  margin-top: 5px;
+}
+
+td.num .bar-fill {
+  display: block;
+  height: 100%;
+  background: var(--fwd);
+  border-radius: 99px;
+}
+
+td.num.win .bar-fill {
+  background: var(--good);
+}
+
+td.num.suboptimal .bar-fill {
+  background: var(--bad);
+  opacity: 0.75;
 }
 
 /* Algorithm cards & explainer */

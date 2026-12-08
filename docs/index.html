@@ -1,16 +1,20 @@
 <!doctype html>
 <html lang="en">
+
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Pacman Bidirectional Search</title>
-  <meta name="description" content="Interactive demo of bidirectional (meet in the middle) search against BFS, DFS and A* on the Pacman mazes.">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Instrument+Sans:wght@400;500;600&display=swap">
+  <meta name="description"
+    content="Interactive demo of bidirectional (meet in the middle) search against BFS, DFS and A* on the Pacman mazes.">
+  <link rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Instrument+Sans:wght@400;500;600&display=swap">
   <link rel="stylesheet" href="styles.css">
   <script defer src="layouts.js"></script>
   <script defer src="search.js"></script>
   <script defer src="app.js"></script>
 </head>
+
 <body>
   <div class="wrap">
     <header class="hero">
@@ -81,14 +85,16 @@
         <span><i style="background:var(--wall)"></i>Wall</span>
       </div>
       <p class="note">
-        Single-direction algorithms only use the cyan color. Lighter cells are queued to be searched, solid cells have been searched.
+        Single-direction algorithms only use the cyan color. Lighter cells are queued to be searched, solid cells have
+        been searched.
         "Nodes searched" counts expansions, the same measure the project report uses.
       </p>
     </section>
 
     <section id="algos">
       <h2>The algorithms</h2>
-      <p>All six look for the same thing: the shortest route from Pac-Man to the food. They differ in which cell they look at next.</p>
+      <p>All six look for the same thing: the shortest route from Pac-Man to the food. They differ in which cell they
+        look at next.</p>
       <div class="algos">
         <article class="algo">
           <h3>Breadth-first search (BFS)</h3>
@@ -96,8 +102,10 @@
             <span class="tag yes">Shortest path</span>
             <span class="tag">Uninformed</span>
           </div>
-          <p>Searches in rings. It checks every cell one step away, then every cell two steps away, and so on, using a queue. The first time it reaches the food, it has used the fewest steps possible.</p>
-          <p class="use">Reliable, but it spreads in every direction, so it searches a lot of cells that lead nowhere useful.</p>
+          <p>Searches in rings. It checks every cell one step away, then every cell two steps away, and so on, using a
+            queue. The first time it reaches the food, it has used the fewest steps possible.</p>
+          <p class="use">Reliable, but it spreads in every direction, so it searches a lot of cells that lead nowhere
+            useful.</p>
         </article>
 
         <article class="algo">
@@ -106,8 +114,10 @@
             <span class="tag no">Often not shortest</span>
             <span class="tag">Uninformed</span>
           </div>
-          <p>Picks one corridor and follows it as far as it goes, using a stack. It only backs up when it hits a dead end.</p>
-          <p class="use">Can finish after very few cells, but the path it returns is often far longer than necessary. On the open maze it returns 298 steps where 54 is enough.</p>
+          <p>Picks one corridor and follows it as far as it goes, using a stack. It only backs up when it hits a dead
+            end.</p>
+          <p class="use">Can finish after very few cells, but the path it returns is often far longer than necessary. On
+            the open maze it returns 298 steps where 54 is enough.</p>
         </article>
 
         <article class="algo">
@@ -116,7 +126,8 @@
             <span class="tag yes">Shortest path</span>
             <span class="tag">Uninformed</span>
           </div>
-          <p>Always continues from the cell with the lowest cost so far. With no hint about where the food is, this behaves like BFS when every step costs 1.</p>
+          <p>Always continues from the cell with the lowest cost so far. With no hint about where the food is, this
+            behaves like BFS when every step costs 1.</p>
           <p class="use">Shown as the baseline for A* with a hint, so you can see what the hint adds.</p>
         </article>
 
@@ -126,8 +137,10 @@
             <span class="tag yes">Shortest path</span>
             <span class="tag">Informed</span>
           </div>
-          <p>Adds a guess to each cell: the grid distance to the food, counting only horizontal and vertical steps. It continues from the cell with the lowest steps taken plus that guess.</p>
-          <p class="use">Heads toward the food, so it shines in open mazes. Walls that force a detour make the guess less useful.</p>
+          <p>Adds a guess to each cell: the grid distance to the food, counting only horizontal and vertical steps. It
+            continues from the cell with the lowest steps taken plus that guess.</p>
+          <p class="use">Heads toward the food, so it shines in open mazes. Walls that force a detour make the guess
+            less useful.</p>
         </article>
 
         <article class="algo">
@@ -136,8 +149,11 @@
             <span class="tag yes">Shortest path</span>
             <span class="tag">Uninformed</span>
           </div>
-          <p>Runs two searches at once, one from Pac-Man and one from the food. When a cell has been reached from both sides, the two halves join into a path. This is the Meet in the Middle algorithm of Holte et al., without a hint.</p>
-          <p class="use">Each side only needs to cover about half the distance, which usually means fewer cells searched than BFS.</p>
+          <p>Runs two searches at once, one from Pac-Man and one from the food. When a cell has been reached from both
+            sides, the two halves join into a path. This is the Meet in the Middle algorithm of Holte et al., without a
+            hint.</p>
+          <p class="use">Each side only needs to cover about half the distance, which usually means fewer cells searched
+            than BFS.</p>
         </article>
 
         <article class="algo">
@@ -146,15 +162,23 @@
             <span class="tag yes">Shortest path</span>
             <span class="tag">Informed</span>
           </div>
-          <p>The same two searches, each steered by the Manhattan distance to the other end. The forward search aims at the food and the backward search aims at Pac-Man.</p>
-          <p class="use">Combines both ideas. It does best in mazes where the straight line between the two ends is mostly clear.</p>
+          <p>The same two searches, each steered by the Manhattan distance to the other end. The forward search aims at
+            the food and the backward search aims at Pac-Man.</p>
+          <p class="use">Combines both ideas. It does best in mazes where the straight line between the two ends is
+            mostly clear.</p>
         </article>
       </div>
     </section>
 
     <section id="bench">
       <h2>Benchmark on every maze</h2>
-      <p>Each cell shows nodes expanded and, in grey, the path cost. The lowest count among the algorithms that found a shortest path is green. DFS rarely finds one, and a cost in red means the path is longer than the best possible.</p>
+      <p>Nodes expanded to reach the food (fewer is better; bars are scaled per maze). Optimal path cost is shown once
+        per maze; algorithms that return a longer path are marked with their actual cost.</p>
+      <div class="legend">
+        <span><i style="background:var(--good)"></i>Fewest nodes (shortest path)</span>
+        <span><i style="background:var(--fwd)"></i>Optimal path</span>
+        <span><i style="background:var(--bad)"></i>Suboptimal path (longer than shortest)</span>
+      </div>
       <div class="table-wrap">
         <table id="tbl"></table>
       </div>
@@ -166,19 +190,23 @@
       <div class="cols">
         <div>
           <h3>Two searches, one meeting point</h3>
-          <p>One search grows from Pac-Man toward the food. A second grows from the food back toward Pac-Man. When a cell is reached by both, there is a complete path.</p>
+          <p>One search grows from Pac-Man toward the food. A second grows from the food back toward Pac-Man. When a
+            cell is reached by both, there is a complete path.</p>
         </div>
         <div>
           <h3>Neither side goes past halfway</h3>
-          <p>Each node gets the priority max(f, 2g). Nodes that are more than half the path length from their own start never get expanded, so the two searches stop near the middle.</p>
+          <p>Each node gets the priority max(f, 2g). Nodes that are more than half the path length from their own start
+            never get expanded, so the two searches stop near the middle.</p>
         </div>
         <div>
           <h3>Knowing when to stop</h3>
-          <p>The first meeting is not always the shortest path. The search keeps the best path found so far and stops once no open node can improve on it, which is what makes the result optimal.</p>
+          <p>The first meeting is not always the shortest path. The search keeps the best path found so far and stops
+            once no open node can improve on it, which is what makes the result optimal.</p>
         </div>
       </div>
       <p class="note">
-        Algorithm from Holte, Felner, Sharon, Sturtevant and Chen, "MM: A bidirectional search algorithm that is guaranteed to meet in the middle" (2016).
+        Algorithm from Holte, Felner, Sharon, Sturtevant and Chen, "MM: A bidirectional search algorithm that is
+        guaranteed to meet in the middle" (2016).
         The maze layouts come from the Berkeley CS188 Pacman project.
       </p>
     </section>
@@ -189,4 +217,5 @@
     </footer>
   </div>
 </body>
+
 </html>

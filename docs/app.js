@@ -296,7 +296,7 @@ function buildBenchmarkTable() {
   const mazeKeys = Object.keys(LAYOUTS);
 
   let html =
-    '<thead><tr><th>Maze</th>' +
+    '<thead><tr><th>Maze</th><th>Shortest</th>' +
     algoKeys.map(k => `<th>${ALGOS[k].label}</th>`).join('') +
     '</tr></thead><tbody>';
 
@@ -327,12 +327,20 @@ function buildBenchmarkTable() {
 
     html +=
       `<tr><td>${MAZE_LABELS[name]}<span class="note"> ${parsed.w}×${parsed.h}</span></td>` +
+      `<td class="opt">${optimalCost}</td>` +
       runs
         .map(run => {
           const isWin = run.cost === optimalCost && run.expanded === fewestExpanded;
-          const barWidth = Math.max(2, (run.expanded / maxExpanded) * 100);
-          const costClass = run.cost > optimalCost ? 'cost suboptimal' : 'cost';
-          return `<td class="num${isWin ? ' win' : ''}"><span class="bar-fill" style="width:${barWidth}%"></span>${run.expanded}<span class="${costClass}">${run.cost}</span></td>`;
+          const isSuboptimal = run.cost > optimalCost;
+          const barWidth = maxExpanded > 0 ? Math.max(3, (run.expanded / maxExpanded) * 100) : 0;
+          const cellClass = `num${isWin ? ' win' : ''}${isSuboptimal ? ' suboptimal' : ''}`;
+          const costNote = isSuboptimal ? `<span class="cost suboptimal">cost ${run.cost}</span>` : '';
+          return (
+            `<td class="${cellClass}">` +
+              `<div class="cell-top"><span class="nodes">${run.expanded}</span>${costNote}</div>` +
+              `<div class="bar-track"><span class="bar-fill" style="width:${barWidth}%"></span></div>` +
+            `</td>`
+          );
         })
         .join('') +
       '</tr>';
