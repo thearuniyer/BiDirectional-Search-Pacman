@@ -16,6 +16,14 @@ You need Python 3 (tested with 3.13). The graphical window also needs Tkinter, w
 Text mode (`-q`) needs nothing extra.
 
 ```bash
+git clone https://github.com/thearuniyer/BiDirectional-Search-Pacman.git
+cd BiDirectional-Search-Pacman
+
+# Optional: create and activate a virtual environment
+python -m venv .venv
+source .venv/bin/activate        # macOS/Linux
+# .venv\Scripts\activate         # Windows
+
 cd search
 
 # Watch Pac-Man follow a path found by bidirectional search
@@ -102,13 +110,18 @@ The [website](https://thearuniyer.github.io/BiDirectional-Search-Pacman/) uses a
 
 | Path | Contents |
 |---|---|
+| `search/pacman.py` | Main entry point for running Pac-Man games |
 | `search/search.py` | BFS, DFS, UCS, A* and `bidirectionalSearch` |
 | `search/searchAgents.py` | `SearchAgent`, `PositionSearchProblem`, `getCostOfActionsBackward`, `manhattanHeuristicBDS` |
 | `search/benchmark.py` | Runs every algorithm on every layout and writes the CSV |
-| `search/layouts/` | The maze layouts |
-| `tests/` | Unit tests |
-| `results/benchmark.csv` | Benchmark output |
-| `docs/` | The website (served by GitHub Pages) and the GIF above |
+| `search/autograder.py` | Runs the CS188 search autograder against `search/test_cases/` |
+| `search/layouts/` | Maze layout files (`.lay`) |
+| `search/test_cases/` | CS188 autograder test cases (`q1`–`q8`) |
+| `tests/test_search_algorithms.py` | Unit tests verifying path legality, lengths, and benchmark reproduction |
+| `results/benchmark.csv` | Benchmark output (nodes expanded and path costs) |
+| `docs/index.html` | Interactive browser visualization (served by GitHub Pages) |
+| `docs/bfs-vs-bidirectional.gif` | Animated comparison of BFS vs. bidirectional search on `mediumMaze` |
+| `Implementation and Analysis of Bi-Directional Search in the Pacman Domain.pdf` | Full project write-up and analysis |
 
 The rest of `search/` (game engine, graphics, autograder, test cases) is the Berkeley CS188 starter code.
 
