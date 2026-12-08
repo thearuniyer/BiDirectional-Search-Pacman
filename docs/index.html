@@ -34,6 +34,11 @@ p{margin:0;max-width:65ch}
 a{color:var(--accent)} 
 .hero{padding-block:40px 24px;display:grid;gap:14px}
 .hero p{color:var(--muted);font-size:1.05rem}
+.topbar{display:flex;justify-content:flex-end}
+.theme{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface)}
+.theme button{border:0;border-radius:0;background:transparent;padding:6px 16px;font-weight:500;color:var(--muted)}
+.theme button:hover{color:var(--fg)}
+.theme button[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);box-shadow:none;font-weight:600}
 .links{display:flex;flex-wrap:wrap;gap:8px 18px;font-weight:500}
 section{padding-block:28px;display:grid;gap:16px}
 .bar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:end;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
@@ -88,6 +93,7 @@ footer{padding-block:28px 40px;color:var(--muted);font-size:.88rem;border-top:1p
 *{margin:0}
 :root{color-scheme:light}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark}}
+:root[data-theme="dark"]{color-scheme:dark}
 body{font-size:15px}
 [hidden]{display:none!important}
 </style>
@@ -96,6 +102,7 @@ body{font-size:15px}
 
 <div class="wrap">
 <div class="hero">
+  <div class="topbar"><div class="theme" role="group" aria-label="Color theme"><button type="button" id="th-light" data-theme-set="light" aria-pressed="true">Light</button><button type="button" id="th-dark" data-theme-set="dark" aria-pressed="false">Retro</button></div></div>
   <h1>Search from both ends of the maze</h1>
   <p>Bi-directional search in the Pacman domain. Watch breadth-first, depth-first, A* and Holte et al.'s Meet in the Middle algorithm explore the same maze, then compare how many nodes each one expands.</p>
   <div class="links"><a href="https://github.com/thearuniyer/BiDirectional-Search-Pacman">Source on GitHub</a><span class="note">Project by Juan Ortiz, Edward Meza, Juan Luna and Arun Shankar</span></div>
@@ -144,7 +151,7 @@ body{font-size:15px}
   </div>
   <p class="note">Algorithm from Holte, Felner, Sharon, Sturtevant and Chen, "MM: A bidirectional search algorithm that is guaranteed to meet in the middle" (2016). The maze layouts come from the Berkeley CS188 Pacman project.</p>
 </section>
-<footer>This page re-implements the algorithms in JavaScript so they can run in your browser. Node counts for BFS and DFS match the Python project exactly. The bidirectional search here is a clean implementation, so its counts differ by a few nodes from the Python version, which has known problems on some mazes (see the README).</footer>
+<footer>This page re-implements the algorithms in JavaScript so they can run in your browser. On the mazes shown here, its node counts and path costs match the Python version in the repository exactly.</footer>
 </div>
 
 <script>
@@ -425,10 +432,11 @@ function paint(ev, p) {
 function buildBench() {
   const keys = Object.keys(ALGOS), rows = Object.keys(LAYOUTS);
   let h = '<thead><tr><th>Maze</th>' + keys.map(k => `<th>${ALGOS[k].label}</th>`).join('') + '</tr></thead><tbody>';
-  let wins = 0, ties = 0, total = 0;
+  let wins = 0, ties = 0, total = 0; const top = {};
   for (const name of rows) {
     const Q = parseLayout(LAYOUTS[name]), R = keys.map(k => ALGOS[k].run(Q)), opt = Math.min(...R.map(r => r.cost));
     const best = Math.min(...R.filter(r => r.cost === opt).map(r => r.expanded)), mx = Math.max(...R.map(r => r.expanded));
+    R.forEach((r, i) => { if (r.cost === opt && r.expanded === best) top[keys[i]] = (top[keys[i]] || 0) + 1; });
     const bfs = R[0].expanded, mm0 = R[4].expanded; total++; if (mm0 < bfs) wins++; else if (mm0 === bfs) ties++;
     h += `<tr><td>${LABELS[name]}<span class="note"> ${Q.w}×${Q.h}</span></td>` + R.map(r => {
       const win = r.cost === opt && r.expanded === best;
@@ -436,7 +444,27 @@ function buildBench() {
     }).join('') + '</tr>';
   }
   $('#tbl').innerHTML = h + '</tbody>';
-  $('#sum').textContent = `Bidirectional search without a heuristic (MM0) expanded fewer nodes than BFS on ${wins} of ${total} mazes and tied on ${ties}. On bigMaze the gap is small because the maze is one long corridor. Manhattan-distance A* is often the strongest option on open mazes.`;
+  $('#sum').textContent = `Bidirectional search without a heuristic (MM0) expanded fewer nodes than BFS on ${wins} of ${total} mazes and tied on ${ties}. Among the algorithms that find a shortest path, bidirectional search with the Manhattan heuristic has the lowest count (or ties for it) on ${top.mm || 0} of ${total} mazes, and A* with the Manhattan heuristic on ${top.astarH || 0}.`;
+}
+
+/* theme: Light or Retro (the dark arcade palette) */
+function currentTheme() {
+  const set = document.documentElement.getAttribute('data-theme');
+  return set === 'dark' || set === 'light' ? set : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+}
+function syncToggle() {
+  const now = currentTheme();
+  document.querySelectorAll('[data-theme-set]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.themeSet === now)));
+}
+function setTheme(name) {
+  document.documentElement.setAttribute('data-theme', name);
+  try { localStorage.setItem('pacman-bds-theme', name); } catch (e) {}
+  syncToggle(); draw();
+}
+function initTheme() {
+  try { const saved = localStorage.getItem('pacman-bds-theme'); if (saved === 'light' || saved === 'dark') document.documentElement.setAttribute('data-theme', saved); } catch (e) {}
+  document.querySelectorAll('[data-theme-set]').forEach(b => b.onclick = () => setTheme(b.dataset.themeSet));
+  syncToggle();
 }
 
 /* wiring */
@@ -455,7 +483,8 @@ function init() {
   addEventListener('resize', () => { panels.forEach(sizeCanvas); draw(); });
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
   new MutationObserver(draw).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-  buildBench(); loadProblem();
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', syncToggle);
+  initTheme(); buildBench(); loadProblem();
 }
 init();
 

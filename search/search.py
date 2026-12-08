@@ -17,6 +17,7 @@ In search.py, you will implement generic search algorithms which are called by
 Pacman agents (in searchAgents.py).
 """
 
+import heapq
 import util
 
 class SearchProblem:
@@ -240,288 +241,142 @@ def aStarSearch(problem, heuristic=nullHeuristic):
     util.raiseNotDefined()
 
 def bidirectionalSearch(problem, heuristic=nullHeuristic):
+    """
+    Bidirectional search: Meet in the Middle (MM), by Holte, Felner, Sharon,
+    Sturtevant and Chen (2016).
 
-    # Auxiliary functions
-    # This function will return the node with minimum priority and minumum g(n) value
-    def getNode(open_list, minpr):
-        # open_list contain tuples like the following
-        # prFn/prBn, state, actions, g(n), f(n)
+    One search starts at Pac-Man and one at the food. Each node gets the priority
+    max(f, 2g), so neither search goes beyond the middle of the shortest path. The
+    search stops once no open node can lead to a path shorter than the best one found.
 
-        # Must return node with priority == minpr and minimum g(n)
+    Works with a PositionSearchProblem (a single known goal, `problem.goal`) where every
+    step costs 1 and moves can be undone. The heuristic is called as
+    heuristic(state, problem, target) with target = start state for the forward search
+    and the goal for the backward search; it must be consistent (Manhattan distance is).
 
-        ret_list = []
-        for node in open_list:
-            if (node[0] == minpr):
-                ret_list.append(node)
-
-        if(len(ret_list) == 1):
-            return ret_list[0]
-
-        elif(len(ret_list) > 1):
-            # KNOWN ISSUE (kept on purpose, see README): the original Python 2 code
-            # assigned `ming = node` (a tuple) instead of `ming = node[3]`. In
-            # Python 2 the comparison `node[3] < ming` was then always True, so the
-            # LAST tied node was returned. Python 3 raises a TypeError for that
-            # comparison, so the same behaviour is written out explicitly here to
-            # keep the results identical to the Python 2 version.
-            return ret_list[-1]
-
-    # This function will return True if the state specified is present in the list passed
-    def inList(open_list, state):
-        # open_list contain tuples like the following
-        # prFn/prBn, state, actions, g(n), f(n)
-        for node in open_list:
-            if node[1] == state:
-                return (True, node)
-        else:
-            return (False, None)
-
-    # This function will remove nodes with state "state" from open_list
-    def removeState(open_list, state):
-        # open_list contain tuples like the following
-        # prFn/prBn, state,actions, g(n), f(n)
-
-        for node in open_list:
-            if(node[1] == state):
-                open_list.remove(node)
-            
-    # This function returns prmin, fmin, gmin from the given list
-    def getMin(open_list):
-        # open_list contain tuples like the following
-        # prFn/prBn, state,actions, g(n), f(n)
-
-        prmin = float("inf")
-        gmin = float("inf")
-        fmin = float("inf")
-
-        for node in open_list:
-            nodepr = node[0]
-            
-            nodeg = node[3]
-            nodef = node[4]
-
-            if nodepr < prmin:
-                prmin = nodepr
-
-            if nodeg < gmin:
-                gmin = nodeg
-
-            if nodef < fmin:
-                fmin = nodef
-        
-        return (prmin, gmin, fmin)
-
-    # This function will take in a list of actions, mirror them and then reverse its order
-    # Eg: East <-> West, North <-> South
-    def reverseActions(action_list):
-        mirrored = []
-        for action in action_list:
-            if (action == 'North'):
-                mirrored.append('South')
-            elif (action == 'South'):
-                mirrored.append('North')
-            elif (action == 'West'):
-                mirrored.append('East')
-            elif (action == 'East'):
-                mirrored.append('West')
-
-        mirrored.reverse()
-        return mirrored
-
-    # For each element added to the list we need:
-    # priority
-    # position
-    # actions taken
-    # g(n) = path cost
-    # f(n) = g(n) + h(n) (h(n) = heuristic)
-
-    # We also need to know at any given moment what the minimum priority at OpenF and OpenB is. 
-    # As well as what the minimum f(n) and g(n) value in OpenF and Open B are
-
-    # Lets keep global variables for
-    # prminF, prminB, fminF, fminB, gminF and gminB and updated them accordingly
-
-    # Global values that will be update it as necessary
-    prminF = 0          # Minimum priority in OpenF
-    prminB = 0          # Minimum priority in OpenB
-    fminF = 0           # Minimum f value in OpenF
-    fminB = 0           # Minimum f value in OpenB
-    gminF = 0           # Minimum g (path cost) value in OpenF
-    gminB = 0           # Minimum g (path cost) value in OpenB
-
-    # Define Open lists, OpenF and OpenB, for fordward and backward search
-    # These list will contain tuples in the form:
-    # prFn/prBn, state, actions, g(n), f(n))
-    OpenF = []
-    OpenB = []
-
+    Open lists are heaps with lazy deletion and states are looked up in dictionaries, so
+    each node costs O(log n) instead of a scan of the whole open list.
+    """
     start = problem.getStartState()
     goal = problem.goal
+    if start == goal:
+        return []
+    walls = getattr(problem, 'walls', None)
+    if walls is not None and walls[goal[0]][goal[1]]:
+        util.raiseNotDefined()  # the food is inside a wall: there is no path to it
 
-    # f and g values for node to be added to OpenF
-    # gFn = problem.getCostOfActions([])
-    gFn = 0
-    fFn = gFn + heuristic(start, problem, start)
+    EPSILON = 1  # cost of the cheapest edge; every step costs 1 in this domain
+    MIRROR = {'North': 'South', 'South': 'North', 'East': 'West', 'West': 'East'}
+    INF = float("inf")
 
-    # TODO - Define a manhattanHeuristic that searches for start rather than goal 
-    # f and g values for node to be added to OpenB
-    # gBn = problem.getCostOfActions([])
-    gBn = 0
-    fBn = gBn + heuristic(goal, problem, goal)
+    class Direction:
+        """Everything one of the two searches needs."""
+        def __init__(self, root, search_type):
+            self.search_type = search_type  # passed to the heuristic: the start state (forward) or the goal (backward)
+            self.g = {}               # best known g for every state that is open or closed
+            self.parent = {}          # state -> (previous state, action taken to reach it)
+            self.is_open = set()
+            self.closed = set()
+            self.by_priority = []     # heaps of (key, counter, state, g); stale entries are skipped
+            self.by_f = []
+            self.by_g = []
+            self.counter = 0
+            self.add(root, 0, None, None)
 
-    # Priority for nodes to be pushed in OpenF and OpenB
-    prFn = max(fFn, 2*gFn)
-    prBn = max(fBn, 2*gBn)
+        def add(self, state, g, previous, action):
+            f = g + heuristic(state, problem, self.search_type)
+            self.g[state] = g
+            self.parent[state] = (previous, action)
+            self.is_open.add(state)
+            self.counter += 1
+            # smallest priority first; among equal priorities the smallest g (the paper's tie-break)
+            heapq.heappush(self.by_priority, ((max(f, 2 * g), g), self.counter, state, g))
+            heapq.heappush(self.by_f, (f, self.counter, state, g))
+            heapq.heappush(self.by_g, (g, self.counter, state, g))
 
-    # Push start state to OpenF with priority prFn
-    OpenF.append((prFn, start, [], gFn, fFn))
+        def _top(self, heap):
+            """Smallest entry whose node is still open at that g (drops stale entries)."""
+            while heap:
+                _, _, state, g = heap[0]
+                if state in self.is_open and self.g[state] == g:
+                    return heap[0]
+                heapq.heappop(heap)
+            return None
 
-    # Push start state to OpenB with priority prBn
-    OpenB.append((prBn, goal, [], gBn, fBn))
+        def min_priority(self):
+            entry = self._top(self.by_priority)
+            return entry[0][0] if entry else INF
 
-    # Define Closed lists for forward and backward search
-    ClosedF = []
-    ClosedB = []
+        def min_f(self):
+            entry = self._top(self.by_f)
+            return entry[0] if entry else INF
 
-    # U is the cost of the cheapest solution found so far. It is updated when a better solution is found
-    U = float("inf")
+        def min_g(self):
+            entry = self._top(self.by_g)
+            return entry[0] if entry else INF
 
-    # epsilon is the cost of the cheapest edge in the state space. The cost of all edges is one, so the cheapest is 1
-    epsilon = 1
+        def pop_best(self):
+            entry = self._top(self.by_priority)
+            heapq.heappop(self.by_priority)
+            state = entry[2]
+            self.is_open.discard(state)
+            self.closed.add(state)
+            return state
 
-    # Update min values
-    prminF = prFn
-    prminB = prBn
-    fminF = fFn
-    fminB = fBn
-    gminF = gFn
-    gminB = gBn
+        def actions_from_root(self, state):
+            actions = []
+            while True:
+                previous, action = self.parent[state]
+                if previous is None:
+                    break
+                actions.append(action)
+                state = previous
+            actions.reverse()
+            return actions
 
-    # Posible list of actions to return
-    perform_actions = []
+        def actions_to_root(self, state):
+            """The way back to the root, written as moves that walk from `state` to the root."""
+            return [MIRROR[a] for a in reversed(self.actions_from_root(state))]
 
-    # Do this while neither of the open lists are empty
-    while((len(OpenF)) != 0 and (len(OpenB) != 0)):
-        # C min is the minimum of the minumum priorities of OpenF and OpenB.
-        # Each iteration MM will expand a node with priority C
-        C = min(prminF, prminB)
+    forward = Direction(start, start)   # starts at Pac-Man, heads for the food
+    backward = Direction(goal, goal)    # starts at the food, heads for Pac-Man
 
-        if(U <= max(C, fminF, fminB, gminF+gminB + epsilon)):
-            # Return the latest perform_actions 
-            return perform_actions
+    best_cost = INF
+    best_actions = None
 
-        # Expand in the forward direction
-        if(C == prminF):
-            # Choose a node n in OpenF for which prFn == prminF and gFn is minimum.
-            n = getNode(OpenF, prminF)
+    while forward.is_open and backward.is_open:
+        priority_f, priority_b = forward.min_priority(), backward.min_priority()
+        C = min(priority_f, priority_b)
 
-            prFn, nodeN, actions_taken, gFn, fFn = n
+        # No open node can still lead to a path shorter than the best one found
+        if best_cost <= max(C, forward.min_f(), backward.min_f(), forward.min_g() + backward.min_g() + EPSILON):
+            return best_actions
 
-            # Move n from OpenF to ClosedF (Remove from OpenF and add to ClosedF)
-            OpenF.remove(n)
-            ClosedF.append(nodeN)
-
-            for childC in problem.getSuccessors(nodeN):
-                # childC comes in the format (location, action_taken, cost)
-                state, current_action, cost = childC
-
-                # get f and g values
-                gFc = problem.getCostOfActions(actions_taken + [current_action])
-                fFc = gFc + heuristic(state, problem, start)
-
-                # If childC (state) is in OpenF or ClosedF and gFc <= gFn + cost(n,c) 
-                # (cost to get from nodeN to childC which in this case will always be 1)
-                if((state in ClosedF or inList(OpenF, state)[0]) and (gFc <= gFn + 1)):
-                    # skip all the remaining loop contents and go back to the beginning of the loop
-                    continue
-                    
-                if(state in ClosedF or inList(OpenF, state)[0]):
-                    # remove c from OpenF or ClosedF
-
-                    if(state in ClosedF):
-                        ClosedF.remove(state)
-
-                    if(inList(OpenF, state)[0]):
-                        removeState(OpenF, state)
-
-                # cost(n,c) is always 1 in this domain
-                gFc = gFn + 1
-                fFc = gFc + heuristic(state, problem, start)
-                prFc = max(fFc, 2*gFc)
-
-                # Add childC to OpenF
-                # prFn/prBn, state,actions, g(n), f(n)
-                fFn = gFn + heuristic(start, problem, start)
-                OpenF.append((prFc, state, actions_taken + [current_action], gFc, fFc))
-
-                # If childC is in OpenB then update U and perform_actions (the list of possible actions to perform)
-                if(inList(OpenB, state)[0]):
-                    prBc, state, actions_taken_Bsearch, gBc, fBc = inList(OpenB, state)[1]
-
-                    actions_taken = actions_taken + [current_action]
-                    backward_actions = reverseActions(actions_taken_Bsearch)
-                    perform_actions = actions_taken +  backward_actions
-
-                    U = min(U, gFc + gBc)
-
-        # Expand in backward direction
+        # Expand a node with the smallest priority, in the direction that has it
+        if C == priority_f:
+            me, other = forward, backward
         else:
-            # Choose a node n in OpenB for which prBn == prminB and gBn is minimum.
-            n = getNode(OpenB, prminB)
+            me, other = backward, forward
+        node = me.pop_best()
+        g_node = me.g[node]
 
-            prBn, nodeN, actions_taken, gBn, fBn = n
+        for child, action, _ in problem.getSuccessors(node):
+            g_child = g_node + 1  # every step costs 1
 
-            # Move n from OpenB to ClosedB (Remove from OpenB and add to ClosedB)
-            OpenB.remove(n)
-            ClosedB.append(nodeN)
+            if (child in me.is_open or child in me.closed) and me.g[child] <= g_child:
+                continue
+            # a better way to reach `child` was found: forget the old entry and reopen it
+            me.closed.discard(child)
+            me.add(child, g_child, node, action)
 
-            for childC in problem.getSuccessors(nodeN):
-                # childC comes in the format (location, action_taken, cost)
-                state, current_action, cost = childC
+            if child in other.is_open:
+                total = g_child + other.g[child]
+                if total < best_cost:  # only keep a path that is better than the one we have
+                    best_cost = total
+                    best_actions = forward.actions_from_root(child) + backward.actions_to_root(child)
 
-                # get f and g values
-                gBc = problem.getCostOfActionsBackward(actions_taken + [current_action])
-                fBc = gBc + heuristic(state, problem, goal)
-
-                # If childC (state) is in OpenB or ClosedB and gBc <= gBn + cost(n,c) 
-                # (cost to get from nodeN to childC which in this case will always be 1)
-                if((state in ClosedB or inList(OpenB, state)[0]) and (gBc <= gBn + 1)):
-                    # skip all the remaining loop contents and go back to the beginning of the loop
-                    continue
-                
-                if(state in ClosedB or inList(OpenB, state)[0]):
-                    # remove c from OpenB or ClosedB
-                    if(state in ClosedB):
-                        ClosedB.remove(state)
-
-                    if(inList(OpenB, state)[0]):
-                        removeState(OpenB, state)
-
-                # cost(n,c) is always 1 in this domain
-                gBc = gBn + 1
-                fBc = gBc + heuristic(state, problem, goal)
-
-                prBc = max(fBc, 2*gBc)
-
-                # Add childC to OpenF
-                # prFn/prBn, state, actions, g(n), f(n)
-                fBn = gBn + heuristic(start, problem, goal)
-                OpenB.append((prBc, state, actions_taken + [current_action], gBc, fBc))
-
-                 # If childC is in Openf then update U and perform_actions (the list of possible actions to perform)
-                if(inList(OpenF, state)[0]):
-                    prFc, state, actions_taken_Fsearch, gFc, fFc = inList(OpenF, state)[1]
-
-                    actions_taken = actions_taken + [current_action]
-                    backward_actions = reverseActions(actions_taken)
-                    perform_actions = actions_taken_Fsearch +  backward_actions
-
-                    U = min(U, gBc + gFc)
-
-        # Update min values: prminF/B, gminF/B, fminF/B
-        prminF, gminF, fminF = getMin(OpenF)
-        prminB, gminB, fminB = getMin(OpenB)
-
+    if best_actions is not None:
+        return best_actions
     util.raiseNotDefined()
 
 

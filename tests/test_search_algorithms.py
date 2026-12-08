@@ -9,15 +9,15 @@ What is checked
 ---------------
 * BFS, A* and A* with the Manhattan heuristic return a legal path of the best possible
   length on every maze layout. DFS returns a legal path.
-* Bidirectional search (BDS) is checked layout by layout. It currently returns a wrong
-  path on a few layouts; those are listed in KNOWN_BDS_FAILURES. Two tests guard the list:
-  one requires BDS to be correct everywhere else, the other fails as soon as a listed
-  layout starts working, so the list never goes stale. After fixing BDS, empty the list.
+* Bidirectional search (BDS), with and without the Manhattan heuristic, returns a legal
+  shortest path on every layout and on 150 randomly generated mazes. The edge cases
+  "start is the goal" and "goal cannot be reached" behave like the other algorithms.
 * The numbers in results/benchmark.csv are reproduced exactly.
 * Every algorithm can be run through pacman.py in text mode.
 """
 import csv
 import os
+import random
 import subprocess
 import sys
 import unittest
@@ -28,18 +28,14 @@ sys.path.insert(0, SEARCH_DIR)
 os.chdir(SEARCH_DIR)  # layout.py loads layouts/ relative to the working directory
 
 import benchmark  # noqa: E402
+import layout as layout_module  # noqa: E402
+import pacman  # noqa: E402
+import search  # noqa: E402
+import searchAgents  # noqa: E402
 import util  # noqa: E402
 from game import Actions  # noqa: E402
 
 LAYOUTS = benchmark.LAYOUTS
-
-# Layouts where the repository's bidirectional search does not return a legal, shortest path.
-# See "Known issues" in the README.
-KNOWN_BDS_FAILURES = {
-    "bds": {"openClassic", "openMaze", "testClassic"},
-    "bds_manhattan": {"contestClassic", "contoursMaze", "openMaze", "mediumScaryMaze", "testClassic"},
-}
-
 
 def is_legal(layout_name, actions):
     """True if the actions never walk into a wall and end on the food."""
@@ -83,27 +79,82 @@ class ClassicAlgorithms(unittest.TestCase):
                 self.assertLessEqual(astar_nodes, bfs_nodes)
 
 
+def random_problem(seed):
+    """A random maze with Pac-Man and the food on random open cells."""
+    rnd = random.Random(seed)
+    width, height = rnd.randint(6, 16), rnd.randint(6, 12)
+    grid = [["%" if x in (0, width - 1) or y in (0, height - 1) or rnd.random() < 0.3 else " "
+             for x in range(width)] for y in range(height)]
+    open_cells = [(x, row) for row in range(height) for x in range(width) if grid[row][x] == " "]
+    (start_x, start_row), (goal_x, goal_row) = rnd.choice(open_cells), rnd.choice(open_cells)
+    grid[start_row][start_x] = "P"
+    lines = ["".join(row) for row in grid]
+    # the first line of a layout is the top row, but y counts from the bottom in the game
+    return layout_module.Layout(lines), (start_x, height - 1 - start_row), (goal_x, height - 1 - goal_row)
+
+
+def problem_for(lay, goal):
+    state = pacman.GameState()
+    state.initialize(lay, 0)
+    return searchAgents.PositionSearchProblem(state, goal=goal, warn=False, visualize=False)
+
+
+def legal_and_ends_on_goal(problem, actions):
+    x, y = problem.getStartState()
+    for action in actions:
+        dx, dy = Actions.directionToVector(action)
+        x, y = int(x + dx), int(y + dy)
+        if problem.walls[x][y]:
+            return False
+    return (x, y) == problem.goal
+
+
 class BidirectionalSearch(unittest.TestCase):
-    def check(self, algorithm, layout_name):
-        actions, _, _ = benchmark.run(layout_name, algorithm)
-        return is_legal(layout_name, actions) and len(actions) == shortest_length(layout_name)
-
-    def test_correct_on_every_layout_that_is_not_a_known_failure(self):
-        for algorithm, known in KNOWN_BDS_FAILURES.items():
+    def test_shortest_legal_path_on_every_layout(self):
+        for algorithm in ("bds", "bds_manhattan"):
             for layout_name in LAYOUTS:
-                if layout_name in known:
-                    continue
                 with self.subTest(algorithm=algorithm, layout=layout_name):
-                    self.assertTrue(self.check(algorithm, layout_name),
-                                    "BDS stopped returning a shortest legal path here")
+                    actions, _, cost = benchmark.run(layout_name, algorithm)
+                    self.assertTrue(is_legal(layout_name, actions), "path is not legal")
+                    self.assertEqual(len(actions), shortest_length(layout_name))
+                    self.assertEqual(cost, len(actions))
 
-    def test_known_failures_are_still_failing(self):
-        """Fails when a bug is fixed, as a reminder to shrink KNOWN_BDS_FAILURES."""
-        for algorithm, known in KNOWN_BDS_FAILURES.items():
-            for layout_name in sorted(known):
-                with self.subTest(algorithm=algorithm, layout=layout_name):
-                    self.assertFalse(self.check(algorithm, layout_name),
-                                     "now correct: remove it from KNOWN_BDS_FAILURES")
+    def test_shortest_legal_path_on_random_mazes(self):
+        heuristics = {"bds": search.nullHeuristic, "bds_manhattan": searchAgents.manhattanHeuristicBDS}
+        solvable = 0
+        for seed in range(150):
+            lay, start, goal = random_problem(seed)
+            try:
+                shortest = len(search.breadthFirstSearch(problem_for(lay, goal)))
+            except SystemExit:  # the food cannot be reached: BDS has to give up the same way
+                for name, heuristic in heuristics.items():
+                    with self.subTest(seed=seed, algorithm=name), self.assertRaises(SystemExit):
+                        search.bidirectionalSearch(problem_for(lay, goal), heuristic=heuristic)
+                continue
+            solvable += 1
+            for name, heuristic in heuristics.items():
+                with self.subTest(seed=seed, algorithm=name):
+                    problem = problem_for(lay, goal)
+                    actions = search.bidirectionalSearch(problem, heuristic=heuristic)
+                    self.assertTrue(legal_and_ends_on_goal(problem, actions), "path is not legal")
+                    self.assertEqual(len(actions), shortest)
+        self.assertGreater(solvable, 50, "the generator should produce many solvable mazes")
+
+    def test_pacman_already_on_the_food(self):
+        lay = layout_module.Layout(["%%%%%", "%P  %", "%%%%%"])
+        self.assertEqual(search.bidirectionalSearch(problem_for(lay, (1, 1))), [])
+
+    def test_food_inside_a_wall_ends_the_search(self):
+        lay = layout_module.Layout(["%%%%%", "%P %%", "%%%%%"])
+        with self.assertRaises(SystemExit):
+            search.bidirectionalSearch(problem_for(lay, (3, 1)))
+
+    def test_unreachable_food_ends_the_search_like_bfs(self):
+        lay = layout_module.Layout(["%%%%%%%", "%P%   %", "%%%%%%%"])
+        with self.assertRaises(SystemExit):
+            search.breadthFirstSearch(problem_for(lay, (4, 1)))
+        with self.assertRaises(SystemExit):
+            search.bidirectionalSearch(problem_for(lay, (4, 1)))
 
 
 class Benchmark(unittest.TestCase):
